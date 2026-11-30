@@ -9,7 +9,7 @@
 body{margin:0;font:16px/1.5 Nunito,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
 header{background:var(--ink);color:#fff;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:5}
 header b{font-weight:800}header span{font-size:13px;opacity:.8;display:block}
-main{max-width:640px;margin:0 auto;padding:16px}
+main{max-width:760px;margin:0 auto;padding:18px}.welcome{background:#fff;border:2px solid var(--sun);border-radius:16px;padding:18px;margin-bottom:16px}.class-card{padding:18px;border-radius:14px;border:1px solid var(--line);background:#fff;margin:10px 0;cursor:pointer}.class-card b{font-size:18px}.primary{background:var(--sun);color:var(--ink);font-size:17px;padding:14px}.muted{font-size:13px;color:#617889}.grade-help{background:#f5f9fc;border-radius:10px;padding:10px;margin:8px 0}.g input{font-size:18px;min-height:48px}.g label{background:#f7fafc;border-radius:8px;padding:5px}
 h2{font-size:22px;font-weight:800;margin:6px 0 12px}h3{font-size:17px;margin:18px 0 8px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:0 0 8px}
 .item{cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -48,7 +48,7 @@ function login(){
   app.innerHTML=`<h2>Ingresar</h2><div class="card">
   <input id="nom" placeholder="Nombres (solo al crear cuenta)"><input id="ape" placeholder="Apellidos (solo al crear cuenta)">
   <input id="em" type="email" placeholder="Correo" autocomplete="email"><input id="pw" type="password" placeholder="Contraseña (mínimo 6)" autocomplete="current-password">
-  <button onclick="entrar()">Entrar</button><button class="s" onclick="crear()">Crear cuenta</button></div>`;
+  <button class="primary" onclick="entrar()">Entrar a mis aulas</button><p class="muted">¿Primera vez? Crea tu cuenta una sola vez. Para registrar alumnos no necesitas crearles cuentas.</p><button class="s" onclick="crear()">Crear cuenta por primera vez</button></div>`;
 }
 async function entrar(){const email=$('#em').value.trim(),password=$('#pw').value;if(!email||!password)return alert('Escribe tu correo y contraseña.');const{error}=await sb.auth.signInWithPassword({email,password});if(!fail(error))await boot()}
 async function crear(){
@@ -66,7 +66,7 @@ async function home(){
   const D=me.rol==='directora';let secs=[];
   if(D){const{data}=await sb.from('secciones').select('id,nombre,grados(nombre,nivel)').order('grado_id').order('nombre');secs=data||[]}
   else{const{data}=await sb.from('asignaciones').select('secciones(id,nombre,grados(nombre,nivel))');const m=new Map();(data||[]).forEach(a=>m.set(a.secciones.id,a.secciones));secs=[...m.values()]}
-  let h='<h2>Aulas</h2>'+(secs.map(s=>`<div class="card item" onclick="sec(${s.id})"><b>${esc(s.grados.nombre)} "${esc(s.nombre)}"</b><small>${s.grados.nivel}</small></div>`).join('')||'<div class="card">Aún no tienes aulas asignadas. La directora debe asignarte una.</div>');
+  let h='<div class="welcome"><h2>Hola, '+esc(me.nombres)+' 👋</h2><p>'+(D?'Administra las aulas del colegio.':'Elige tu aula para registrar alumnos o actualizar notas.')+'</p></div><h2>'+(D?'Aulas del colegio':'Mis aulas')+'</h2>'+(secs.map(s=>`<div class="class-card" onclick="sec(${s.id})"><b>${esc(s.grados.nombre)} · Sección ${esc(s.nombre)}</b><small>${s.grados.nivel} · Abrir aula →</small></div>`).join('')||'<div class="card">Aún no tienes aulas asignadas. La directora debe asignarte una.</div>');
   if(D){const{data:g}=await sb.from('grados').select('id,nombre,nivel').order('nivel',{ascending:false}).order('orden');
     h+=`<h3>Nueva aula</h3><div class="card"><select id="g">${(g||[]).map(x=>`<option value="${x.id}">${x.nivel} · ${esc(x.nombre)}</option>`).join('')}</select><input id="n" placeholder="Sección (A, B, C…)"><button onclick="nuevaSec()">Crear aula</button></div>`}
   app.innerHTML=h;
@@ -84,10 +84,10 @@ async function sec(id){
     sb.from('secciones').select('nombre,grados(nombre,nivel)').eq('id',id).single(),
     sb.from('v_promedio_general').select('*').eq('seccion_id',id).order('apellidos'),
     sb.from('asignaciones').select('curso_id,cursos(nombre),perfiles(nombres,apellidos)').eq('seccion_id',id)]);
-  let h=`<button class="s" onclick="home()">← Aulas</button><h2>${esc(s.grados.nombre)} "${esc(s.nombre)}"</h2><h3>Alumnos</h3>`;
+  let h=`<button class="s" onclick="home()">← Aulas</button><h2>${esc(s.grados.nombre)} "${esc(s.nombre)}"</h2><h3>Lista de alumnos</h3>`;
   h+=(al||[]).map(a=>`<div class="card item" onclick="alu(${a.matricula_id},${id})"><span>${esc(a.apellidos)}, ${esc(a.nombres)}</span>${a.promedio_general!==null?`<span class="tag">${a.promedio_general} · ${lit(a.promedio_general)}</span>`:'<small>sin notas</small>'}</div>`).join('')||'<div class="card">Aún no hay alumnos.</div>';
-  h+=`<div class="card"><div class="row"><input id="an" placeholder="Nombres"><input id="aa" placeholder="Apellidos"></div><button onclick="nuevoAlu(${id})">Agregar alumno</button></div>`;
-  h+='<h3>Cursos</h3>'+(as||[]).map(a=>`<div class="card item"><b>${esc(a.cursos.nombre)}</b><small>${a.perfiles?esc(a.perfiles.nombres+' '+a.perfiles.apellidos):''}</small></div>`).join('');
+  h+=`<div class="card"><h3>Registrar alumno nuevo</h3><p class="muted">Regístralo una sola vez. No necesita cuenta.</p><div class="row"><input id="an" placeholder="Nombres del alumno"><input id="aa" placeholder="Apellidos"></div><button class="primary" onclick="nuevoAlu(${id})">Guardar alumno</button></div>`;
+  h+='<h3>Cursos asignados</h3>'+(as||[]).map(a=>`<div class="card item"><b>${esc(a.cursos.nombre)}</b><small>${a.perfiles?esc(a.perfiles.nombres+' '+a.perfiles.apellidos):''}</small></div>`).join('');
   h+=`<button class="s" onclick="nuevoCurso(${id})">Agregar curso</button>`;
   if(D){
     const[{data:cs},{data:ps}]=await Promise.all([sb.from('cursos').select('id,nombre').eq('nivel',s.grados.nivel).order('nombre'),sb.from('perfiles').select('id,nombres,apellidos').eq('rol','profesor')]);
@@ -116,7 +116,7 @@ async function alu(mid,sid){
   cur={aid:m.alumnos.id,mid,sid,n:m.alumnos.nombres,a:m.alumnos.apellidos};
   const v={};(ns||[]).forEach(x=>v[x.curso_id+'-'+x.bimestre]=x.nota);
   app.innerHTML=`<button class="s" onclick="sec(${sid})">← Volver</button><h2>${esc(cur.a)}, ${esc(cur.n)}</h2>`+
-  ((cs||[]).map(c=>`<div class="card"><b>${esc(c.cursos.nombre)}</b><span id="p${c.curso_id}"></span><div class="g">${[1,2,3,4].map(b=>`<label><small>Bim. ${b}</small><input type="number" min="0" max="20" step="0.5" inputmode="decimal" value="${v[c.curso_id+'-'+b]??''}" data-c="${c.curso_id}" data-b="${b}" onchange="guardar(this)"></label>`).join('')}</div></div>`).join('')||'<div class="card">No tienes cursos asignados en esta aula.</div>')+
+  ((cs||[]).map(c=>`<div class="card"><b>${esc(c.cursos.nombre)}</b><span id="p${c.curso_id}"></span><div class="grade-help">Ingresa una nota por bimestre (0–20). Se guarda automáticamente.</div><div class="g">${[1,2,3,4].map(b=>`<label><small>Bim. ${b}</small><input type="number" min="0" max="20" step="0.5" inputmode="decimal" value="${v[c.curso_id+'-'+b]??''}" data-c="${c.curso_id}" data-b="${b}" onchange="guardar(this)"></label>`).join('')}</div></div>`).join('')||'<div class="card">No tienes cursos asignados en esta aula.</div>')+
   `<div class="row"><button class="s" onclick="renombrar()">Editar nombre</button><button class="d" onclick="borrar()">Eliminar alumno</button></div>`;
   (cs||[]).forEach(c=>prom(c.curso_id));
 }
