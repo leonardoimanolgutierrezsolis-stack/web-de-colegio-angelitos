@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Notas · Angelitos de Santa María</title>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#14304a;--sun:#ffc933;--bg:#eaf1f5;--card:#fff;--line:#d3dfe6;--ok:#2a8a57;--bad:#b9382e}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 Nunito,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--ink);color:#fff;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:5}
+header b{font-weight:800}header span{font-size:13px;opacity:.8;display:block}
+main{max-width:640px;margin:0 auto;padding:16px}
+h2{font-size:22px;font-weight:800;margin:6px 0 12px}h3{font-size:17px;margin:18px 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:0 0 8px}
+.item{cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.item:active{background:#f3f8fb}
+button,input,select{font:inherit;padding:11px 12px;border-radius:8px;border:1px solid var(--line);width:100%;margin:4px 0;color:var(--ink);background:#fff}
+button{background:var(--ink);color:#fff;border:0;font-weight:700;cursor:pointer}
+button.s{background:#fff;color:var(--ink);border:1px solid var(--ink)}button.d{background:var(--bad)}
+header button{width:auto;margin:0;padding:6px 12px;background:var(--sun);color:var(--ink)}
+:focus-visible{outline:3px solid var(--sun);outline-offset:1px}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.g{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:6px}
+.g input{text-align:center;padding:11px 2px;font-weight:700}.g small{display:block;text-align:center}
+small{color:#5d7384}
+.tag{background:var(--sun);color:#3a2b00;border-radius:6px;padding:1px 8px;font-weight:800;font-size:14px;float:right}
+</style></head><body>
+<header><div><b>Colegio Angelitos de Santa María</b><span id="who"></span></div><button id="out" hidden onclick="salir()">Salir</button></header>
+<main id="app"></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+const sb=supabase.createClient('https://pnhnnsaqxrwxtzyptcxw.supabase.co','sb_publishable_BRL5my-p9sJbWRf1SI1x9Q_lBQvscWy');
+const $=s=>document.querySelector(s),app=$('#app');
+const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const lit=n=>n>=18?'AD':n>=14?'A':n>=11?'B':'C';
+const fail=e=>{if(e){alert('No se pudo guardar: '+e.message);return true}return false};
+let me=null,cur={};
+
+async function boot(){
+  const{data:{session}}=await sb.auth.getSession();
+  if(!session)return login();
+  const{data}=await sb.from('perfiles').select('*').eq('id',session.user.id).maybeSingle();
+  if(!data){app.innerHTML='<div class="card">Tu cuenta aún no tiene perfil. Pide a la directora que te registre.</div>';$('#out').hidden=false;return}
+  me=data;$('#who').textContent=`${me.nombres} ${me.apellidos} · ${me.rol}`;$('#out').hidden=false;home();
+}
+function login(){
+  $('#out').hidden=true;$('#who').textContent='';
+  app.innerHTML=`<h2>Ingresar</h2><div class="card">
+  <input id="nom" placeholder="Nombres (solo al crear cuenta)"><input id="ape" placeholder="Apellidos (solo al crear cuenta)">
+  <input id="em" type="email" placeholder="Correo" autocomplete="email"><input id="pw" type="password" placeholder="Contraseña (mínimo 6)" autocomplete="current-password">
+  <button onclick="entrar()">Entrar</button><button class="s" onclick="crear()">Crear cuenta</button></div>`;
+}
+async function entrar(){const email=$('#em').value.trim(),password=$('#pw').value;if(!email||!password)return alert('Escribe tu correo y contraseña.');const{error}=await sb.auth.signInWithPassword({email,password});if(!fail(error))await boot()}
+async function crear(){
+  const nombres=$('#nom').value.trim(),apellidos=$('#ape').value.trim(),email=$('#em').value.trim(),password=$('#pw').value;
+  if(!nombres||!apellidos)return alert('Escribe tus nombres y apellidos.');
+  if(!email)return alert('Escribe tu correo.');
+  if(password.length<6)return alert('La contraseña debe tener al menos 6 caracteres.');
+  const{data,error}=await sb.auth.signUp({email:$('#em').value.trim(),password:$('#pw').value,options:{data:{nombres,apellidos}}});
+  if(fail(error))return;
+  data.session?boot():alert('Cuenta creada. Revisa tu correo para confirmarla y luego entra.');
+}
+async function salir(){await sb.auth.signOut();me=null;login()}
+
+async function home(){
+  const D=me.rol==='directora';let secs=[];
+  if(D){const{data}=await sb.from('secciones').select('id,nombre,grados(nombre,nivel)').order('grado_id').order('nombre');secs=data||[]}
+  else{const{data}=await sb.from('asignaciones').select('secciones(id,nombre,grados(nombre,nivel))');const m=new Map();(data||[]).forEach(a=>m.set(a.secciones.id,a.secciones));secs=[...m.values()]}
+  let h='<h2>Aulas</h2>'+(secs.map(s=>`<div class="card item" onclick="sec(${s.id})"><b>${esc(s.grados.nombre)} "${esc(s.nombre)}"</b><small>${s.grados.nivel}</small></div>`).join('')||'<div class="card">Aún no tienes aulas asignadas. La directora debe asignarte una.</div>');
+  if(D){const{data:g}=await sb.from('grados').select('id,nombre,nivel').order('nivel',{ascending:false}).order('orden');
+    h+=`<h3>Nueva aula</h3><div class="card"><select id="g">${(g||[]).map(x=>`<option value="${x.id}">${x.nivel} · ${esc(x.nombre)}</option>`).join('')}</select><input id="n" placeholder="Sección (A, B, C…)"><button onclick="nuevaSec()">Crear aula</button></div>`}
+  app.innerHTML=h;
+}
+async function nuevaSec(){
+  const n=$('#n').value.trim();if(!n)return alert('Escribe la sección.');
+  const{data:a,error}=await sb.from('anios_escolares').select('id').eq('activo',true).maybeSingle();
+  if(fail(error))return;if(!a)return alert('No hay un año escolar activo. Configúralo en Supabase.');
+  fail((await sb.from('secciones').insert({anio_id:a.id,grado_id:+$('#g').value,nombre:n})).error)||home();
+}
+
+async function sec(id){
+  const D=me.rol==='directora';
+  const[{data:s},{data:al},{data:as}]=await Promise.all([
+    sb.from('secciones').select('nombre,grados(nombre,nivel)').eq('id',id).single(),
+    sb.from('v_promedio_general').select('*').eq('seccion_id',id).order('apellidos'),
+    sb.from('asignaciones').select('curso_id,cursos(nombre),perfiles(nombres,apellidos)').eq('seccion_id',id)]);
+  let h=`<button class="s" onclick="home()">← Aulas</button><h2>${esc(s.grados.nombre)} "${esc(s.nombre)}"</h2><h3>Alumnos</h3>`;
+  h+=(al||[]).map(a=>`<div class="card item" onclick="alu(${a.matricula_id},${id})"><span>${esc(a.apellidos)}, ${esc(a.nombres)}</span>${a.promedio_general!==null?`<span class="tag">${a.promedio_general} · ${lit(a.promedio_general)}</span>`:'<small>sin notas</small>'}</div>`).join('')||'<div class="card">Aún no hay alumnos.</div>';
+  h+=`<div class="card"><div class="row"><input id="an" placeholder="Nombres"><input id="aa" placeholder="Apellidos"></div><button onclick="nuevoAlu(${id})">Agregar alumno</button></div>`;
+  h+='<h3>Cursos</h3>'+(as||[]).map(a=>`<div class="card item"><b>${esc(a.cursos.nombre)}</b><small>${a.perfiles?esc(a.perfiles.nombres+' '+a.perfiles.apellidos):''}</small></div>`).join('');
+  h+=`<button class="s" onclick="nuevoCurso(${id})">Agregar curso</button>`;
+  if(D){
+    const[{data:cs},{data:ps}]=await Promise.all([sb.from('cursos').select('id,nombre').eq('nivel',s.grados.nivel).order('nombre'),sb.from('perfiles').select('id,nombres,apellidos').eq('rol','profesor')]);
+    h+=`<h3>Asignar profesor</h3><div class="card"><select id="ac">${(cs||[]).map(c=>`<option value="${c.id}">${esc(c.nombre)}</option>`).join('')}</select><select id="ap">${(ps||[]).map(p=>`<option value="${p.id}">${esc(p.nombres+' '+p.apellidos)}</option>`).join('')}</select><button onclick="asignar(${id})">Asignar</button></div>`;
+  }
+  app.innerHTML=h;
+}
+async function nuevoAlu(id){
+  const n=$('#an').value.trim(),a=$('#aa').value.trim();if(!n||!a)return alert('Escribe nombres y apellidos.');
+  fail((await sb.rpc('crear_alumno',{p_seccion:id,p_nombres:n,p_apellidos:a})).error)||sec(id);
+}
+async function nuevoCurso(id){
+  const n=prompt('Nombre del curso nuevo');if(!n||!n.trim())return;
+  fail((await sb.rpc('agregar_curso',{p_seccion:id,p_nombre:n})).error)||sec(id);
+}
+async function asignar(id){
+  const c=+$('#ac').value,p=$('#ap').value;if(!p)return alert('Aún no hay profesores registrados.');
+  fail((await sb.from('asignaciones').upsert({seccion_id:id,curso_id:c,profesor_id:p},{onConflict:'seccion_id,curso_id'})).error)||sec(id);
+}
+
+async function alu(mid,sid){
+  const[{data:m},{data:cs},{data:ns}]=await Promise.all([
+    sb.from('matriculas').select('alumnos(id,nombres,apellidos)').eq('id',mid).single(),
+    sb.from('asignaciones').select('curso_id,cursos(nombre)').eq('seccion_id',sid),
+    sb.from('notas').select('curso_id,bimestre,nota').eq('matricula_id',mid)]);
+  cur={aid:m.alumnos.id,mid,sid,n:m.alumnos.nombres,a:m.alumnos.apellidos};
+  const v={};(ns||[]).forEach(x=>v[x.curso_id+'-'+x.bimestre]=x.nota);
+  app.innerHTML=`<button class="s" onclick="sec(${sid})">← Volver</button><h2>${esc(cur.a)}, ${esc(cur.n)}</h2>`+
+  ((cs||[]).map(c=>`<div class="card"><b>${esc(c.cursos.nombre)}</b><span id="p${c.curso_id}"></span><div class="g">${[1,2,3,4].map(b=>`<label><small>Bim. ${b}</small><input type="number" min="0" max="20" step="0.5" inputmode="decimal" value="${v[c.curso_id+'-'+b]??''}" data-c="${c.curso_id}" data-b="${b}" onchange="guardar(this)"></label>`).join('')}</div></div>`).join('')||'<div class="card">No tienes cursos asignados en esta aula.</div>')+
+  `<div class="row"><button class="s" onclick="renombrar()">Editar nombre</button><button class="d" onclick="borrar()">Eliminar alumno</button></div>`;
+  (cs||[]).forEach(c=>prom(c.curso_id));
+}
+async function guardar(el){
+  const c=+el.dataset.c,b=+el.dataset.b,x=el.value,k={matricula_id:cur.mid,curso_id:c,bimestre:b};
+  if(x!==''&&(!Number.isFinite(Number(x))||Number(x)<0||Number(x)>20||Number(x)*2%1!==0)){alert('La nota debe estar entre 0 y 20, en incrementos de 0.5.');el.value='';return;}
+  const{error}=x===''?await sb.from('notas').delete().match(k):await sb.from('notas').upsert({...k,nota:Number(x)},{onConflict:'matricula_id,curso_id,bimestre'});
+  if(fail(error))return;el.style.borderColor='var(--ok)';prom(c);
+}
+function prom(c){
+  const xs=[...document.querySelectorAll(`[data-c="${c}"]`)].map(i=>i.value).filter(v=>v!=='').map(Number);
+  $('#p'+c).innerHTML=xs.length?`<span class="tag">${(xs.reduce((a,b)=>a+b)/xs.length).toFixed(1)} · ${lit(xs.reduce((a,b)=>a+b)/xs.length)}</span>`:'';
+}
+async function renombrar(){
+  const n=prompt('Nombres',cur.n);if(n===null)return;const a=prompt('Apellidos',cur.a);if(a===null)return;
+  if(!n.trim()||!a.trim())return alert('No pueden quedar vacíos.');
+  fail((await sb.from('alumnos').update({nombres:n.trim(),apellidos:a.trim()}).eq('id',cur.aid)).error)||alu(cur.mid,cur.sid);
+}
+async function borrar(){
+  if(!confirm('¿Eliminar a este alumno y todas sus notas? No se puede deshacer.'))return;
+  fail((await sb.from('alumnos').delete().eq('id',cur.aid)).error)||sec(cur.sid);
+}
+boot();
+</script></body></html>
